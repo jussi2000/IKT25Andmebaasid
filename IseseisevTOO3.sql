@@ -1,7 +1,7 @@
 
 --C--
 
--- 2.4 --
+--2.4--
 
 DECLARE @TenantId int = 1;
 DECLARE @Day date = '2026-12-03';
@@ -21,7 +21,7 @@ WHERE TenantId = @TenantId
 DECLARE @TenantId int = 1;
 DECLARE @Day date = '2026-12-03';
 
--- 2.5 Päring ilma Status-ita
+--2.5 Päring ilma Status-ita--
 SELECT
     TicketId,
     CreatedAt,
@@ -32,7 +32,7 @@ WHERE TenantId = @TenantId
   AND CreatedAt < DATEADD(day, 1, @Day);
 
 
--- 2.5 Päring Status-iga
+--2.5 Päring Status-iga--
 SELECT
     TicketId,
     CreatedAt,
@@ -44,7 +44,7 @@ WHERE TenantId = @TenantId
   AND CreatedAt < DATEADD(day, 1, @Day);
 
 
--- 2.6 Indeksi kasutuse kontroll --
+--2.6 Indeksi kasutuse kontroll--
 
 SELECT
     i.name AS IndexName,

@@ -113,4 +113,64 @@ ON IndexLab.TicketEvent
 )
 INCLUDE (Kind);
 
---3.3--
+--3.4--
+
+USE IndexLab;
+GO
+
+SELECT name, compatibility_level
+FROM sys.databases
+WHERE name = 'IndexLab';
+GO
+
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+
+DECLARE @TenantId INT = 1;
+DECLARE @i INT = 0;
+
+--3 kordust--
+WHILE @i < 3
+BEGIN
+    SELECT TOP (100)
+        TicketId,
+        TenantId,
+        Priority,
+        CreatedAt,
+        Subject
+    FROM IndexLab.Ticket
+    WHERE TenantId = @TenantId
+      AND Status = 'Open'
+    ORDER BY
+        Priority DESC,
+        CreatedAt DESC,
+        TicketId DESC;
+
+    SET @i = @i + 1;
+END;
+
+--10 kordust--
+SET @i = 0;
+
+WHILE @i < 10
+BEGIN
+    SELECT TOP (100)
+        TicketId,
+        TenantId,
+        Priority,
+        CreatedAt,
+        Subject
+    FROM IndexLab.Ticket
+    WHERE TenantId = @TenantId
+      AND Status = 'Open'
+    ORDER BY
+        Priority DESC,
+        CreatedAt DESC,
+        TicketId DESC;
+
+    SET @i = @i + 1;
+END;
+
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+GO

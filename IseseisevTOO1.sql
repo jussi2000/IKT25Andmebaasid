@@ -1,4 +1,6 @@
 
+--A--
+
 SET NOCOUNT ON;
 IF SCHEMA_ID(N'IndexLab') IS NULL EXEC(N'CREATE SCHEMA IndexLab');
 IF OBJECT_ID(N'IndexLab.TicketEvent', N'U') IS NOT NULL DROP TABLE IndexLab.TicketEvent;
@@ -219,8 +221,7 @@ FETCH NEXT @PageSize ROWS ONLY;
 --3.1--
 -- A-päringu indeks on loodud juba 1.2 osas.
 
---3.2--
--- 3.2 Enne muudatust
+-- 3.2 Ennem muudatust--
 
 DROP INDEX IF EXISTS IX_Ticket_Tenant_Open_Priority
 ON IndexLab.Ticket;
@@ -237,7 +238,7 @@ WHERE Status = 'Open';
 
 SELECT
     i.name AS IndexName,
-    SUM(ps.row_count) AS RowCount,
+    SUM(ps.row_count) AS TicketRows,
     SUM(ps.used_page_count) AS UsedPages,
     SUM(ps.used_page_count) * 8 AS UsedKB
 FROM sys.indexes AS i
@@ -248,9 +249,9 @@ WHERE i.object_id = OBJECT_ID('IndexLab.Ticket')
   AND i.name = 'IX_Ticket_Tenant_Open_Priority'
 GROUP BY i.name;
 
--- Lisa Subject INCLUDE-osasse
 
-DROP INDEX IX_Ticket_Tenant_Open_Priority
+-- 3.2 Pärast muudatust--
+DROP INDEX IF EXISTS IX_Ticket_Tenant_Open_Priority
 ON IndexLab.Ticket;
 
 CREATE NONCLUSTERED INDEX IX_Ticket_Tenant_Open_Priority
@@ -264,10 +265,9 @@ ON IndexLab.Ticket
 INCLUDE (Subject)
 WHERE Status = 'Open';
 
--- Mõõda pärast muudatust
 SELECT
     i.name AS IndexName,
-    SUM(ps.row_count) AS RowCount,
+    SUM(ps.row_count) AS TicketRows,
     SUM(ps.used_page_count) AS UsedPages,
     SUM(ps.used_page_count) * 8 AS UsedKB
 FROM sys.indexes AS i
@@ -278,4 +278,87 @@ WHERE i.object_id = OBJECT_ID('IndexLab.Ticket')
   AND i.name = 'IX_Ticket_Tenant_Open_Priority'
 GROUP BY i.name;
 
---3.3--
+
+--3.4--
+
+CREATE OR ALTER PROCEDURE IndexLab.GetTickets_Cached
+    @TenantId int
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT TOP (40)
+        TicketId,
+        Priority,
+        CreatedAt,
+        Subject
+    FROM IndexLab.Ticket
+    WHERE TenantId = @TenantId
+      AND Status = 'Open'
+    ORDER BY Priority DESC, CreatedAt DESC, TicketId DESC;
+END;
+GO
+
+
+CREATE OR ALTER PROCEDURE IndexLab.GetTickets_Unknown
+    @TenantId int
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT TOP (40)
+        TicketId,
+        Priority,
+        CreatedAt,
+        Subject
+    FROM IndexLab.Ticket
+    WHERE TenantId = @TenantId
+      AND Status = 'Open'
+    ORDER BY Priority DESC, CreatedAt DESC, TicketId DESC
+    OPTION (OPTIMIZE FOR (@TenantId UNKNOWN));
+END;
+GO
+
+-- Mõõtmine
+
+SET STATISTICS IO ON;
+SET STATISTICS TIME ON;
+
+
+EXEC IndexLab.GetTickets_Cached @TenantId = 1;
+EXEC IndexLab.GetTickets_Cached @TenantId = 37;
+
+EXEC sp_recompile N'IndexLab.GetTickets_Cached';
+
+EXEC IndexLab.GetTickets_Cached @TenantId = 37;
+EXEC IndexLab.GetTickets_Cached @TenantId = 1;
+
+
+EXEC IndexLab.GetTickets_Unknown @TenantId = 1;
+EXEC IndexLab.GetTickets_Unknown @TenantId = 37;
+
+
+SET STATISTICS IO OFF;
+SET STATISTICS TIME OFF;
+
+--3.5--
+
+SELECT
+    qs.query_hash AS QueryID,
+    qs.plan_handle AS PlanID,
+    qs.execution_count AS KordusteArv,
+    qs.total_elapsed_time / qs.execution_count / 1000.0 AS KeskmineAeg_ms,
+    qs.max_elapsed_time / 1000.0 AS MaksimaalneAeg_ms,
+    qs.total_worker_time / qs.execution_count / 1000.0 AS KeskmineCPU_ms,
+    qs.total_logical_reads / qs.execution_count AS KeskmisedLoogilisedLugemised,
+    qs.total_logical_reads AS LoogilisedLugemisedKokku,
+    qs.last_execution_time AS ViimaneKäivitus
+FROM sys.dm_exec_query_stats AS qs
+CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) AS st
+WHERE st.dbid = DB_ID()
+  AND
+  (
+      st.text LIKE '%GetTickets_Cached%'
+      OR st.text LIKE '%GetTickets_Unknown%'
+  )
+ORDER BY KeskmisedLoogilisedLugemised DESC;
